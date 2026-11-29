@@ -16,10 +16,24 @@ Python 3.13 · Django 5.2 · MySQL 8.4 (Docker) · Bootstrap 5 · Visual Paradig
 CLAUDE.md        Instrucciones del proyecto para Claude Code
 docs/            Requerimientos, diagramas UML (.vpp) y diseño de BD
   bd/            esquema_bd_biblioteca.html (referencia principal) y modelo ER original
-docker/          Configuración de MySQL en Docker        (Fase 1)
-biblioteca/      Configuración de Django                  (Fase 2)
-cuentas/, catalogo/, prestamos/, multas/, ...  Apps        (Fase 3+)
+docker/          Configuración de MySQL en Docker        
+biblioteca/      Configuración de Django                  
+cuentas/, catalogo/, prestamos/, multas/, ...  Apps        
 ```
+## Funcionalidades del sistema
+
+El sistema permite administrar una biblioteca escolar mediante
+tres roles: estudiante, profesor y bibliotecario.
+
+| Aplicación | Funcionalidades |
+|---|---|
+| `cuentas` | Autenticación, roles, administración de usuarios, bloqueos e importación CSV |
+| `catalogo` | Libros, ejemplares, autores, editoriales, categorías y sugerencias |
+| `prestamos` | Solicitudes, préstamos, devoluciones, renovaciones, reservas y políticas |
+| `multas` | Multas por retraso, pérdida o daño, pagos y condonaciones |
+| `notificaciones` | Avisos de multas, vencimientos y reservas disponibles |
+| `reportes` | Préstamos por periodo, libros más solicitados, vencimientos y multas |
+
 ## Plan de trabajo
 El reparto de tareas, los contratos entre apps y el calendario están en
 [`PLAN_DE_TRABAJO.md`](PLAN_DE_TRABAJO.md).
@@ -37,8 +51,7 @@ El reparto de tareas, los contratos entre apps y el calendario están en
 4. `git push -u origin feature/mi-tarea` y abrir PR hacia `develop`
 5. Otro integrante revisa y aprueba el PR
 
-## Instalación
-*(Se completa en la Fase 1 y 2)*
+## Instalación y ejecución
 
 ## Levantar la base de datos con Docker
 
@@ -160,6 +173,92 @@ Abrir http://127.0.0.1:8000/.
 Detener el servidor con Ctrl+C.
 
 El proyecto usa cuentas.Usuario como usuario personalizado.
-Las apps catalogo, prestamos, multas, notificaciones y reportes
-se incluyen vacías para el desarrollo de cada integrante.
 Los correos de desarrollo se muestran en la terminal.
+
+## Datos de prueba
+
+Con MySQL iniciado y las migraciones aplicadas:
+
+```bash
+python manage.py cargar_datos_prueba
+```
+
+El comando proporciona usuarios, libros, ejemplares, préstamos
+y reservas de demostración.
+
+Una vez integrado el PR #35, también genera ejemplos de multas
+pendientes, pagadas y condonadas, así como notificaciones.
+La carga está diseñada para evitar duplicar sus ejemplos
+cuando se ejecuta varias veces.
+
+### Cuentas de demostración
+
+| Rol | Usuarios |
+|---|---|
+| Bibliotecario | `biblio1` |
+| Profesor | `prof1` a `prof5` |
+| Estudiante | `est01` a `est20` |
+
+Contraseña común para las cuentas de demostración:
+
+`biblioteca2026`
+
+Estas credenciales son exclusivamente para desarrollo y pruebas.
+No deben utilizarse en producción.
+
+## Procesamiento de vencimientos
+
+Para procesar préstamos vencidos, solicitudes expiradas,
+reservas expiradas y recordatorios dentro de la aplicación:
+
+```bash
+python manage.py procesar_vencimientos
+```
+
+El comando se ejecuta manualmente. Para una instalación
+permanente, debe configurarse un programador externo que
+lo ejecute periódicamente.
+
+## Pruebas automatizadas
+
+Comprobar la configuración de Django:
+
+```bash
+python manage.py check
+```
+
+Ejecutar todas las pruebas:
+
+```bash
+python manage.py test
+```
+
+Ejecutar las pruebas del paquete de multas:
+
+```bash
+python manage.py test multas
+```
+
+Django utiliza una base de datos temporal de pruebas y
+la elimina al terminar. Las pruebas no deben ejecutarse
+contra una base de producción.
+
+## Documentación del proyecto
+
+- `docs/requerimientos/`: especificación de requerimientos.
+- `docs/uml/`: diagramas UML exportados y archivos editables disponibles.
+- `docs/bd/`: documentación de la base de datos.
+- `docs/pantallas/`: capturas del sistema.
+- `docs/integrado/index.html`: documento integrado del proyecto.
+- `PLAN_DE_TRABAJO.md`: responsabilidades e integración.
+
+El documento integrado puede abrirse en un navegador e
+imprimirse como PDF para la entrega.
+
+## Consideraciones de seguridad
+
+- No subir `.env`, contraseñas reales ni secretos a Git.
+- Usar las credenciales de demostración únicamente en desarrollo.
+- Configurar `DEBUG=False` en una instalación de producción.
+- No ejecutar `docker compose down -v` si se desea conservar
+  la base de datos.
