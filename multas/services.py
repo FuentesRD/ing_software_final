@@ -1,7 +1,7 @@
 from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.utils import timezone
 
@@ -30,26 +30,49 @@ def monto_adeudado(usuario):
 
 @transaction.atomic
 def registrar_pago(multa, monto, metodo, folio_recibo, registrado_por_usuario):
+    multa = Multa.objects.select_for_update().get(pk=multa.pk)
+
+    folio_recibo = (folio_recibo or "").strip()
+
+    if not folio_recibo:
+        raise ValidationError("El folio de recibo es obligatorio.")
+
+    if Pago.objects.filter(folio_recibo=folio_recibo).exists():
+        raise ValidationError("Este folio de recibo ya fue registrado.")
+
     if multa.estado != Multa.Estado.PENDIENTE:
         raise ValidationError("Solo se pueden registrar pagos en multas pendientes.")
 
     monto_decimal = Decimal(str(monto))
+
     if monto_decimal <= Decimal("0.00"):
         raise ValidationError("El monto del pago debe ser mayor a cero.")
 
-    pagado_previo = multa.pagos.aggregate(t=Sum("monto"))["t"] or Decimal("0.00")
+    pagado_previo = multa.pagos.aggregate(
+        t=Sum("monto")
+    )["t"] or Decimal("0.00")
+
     saldo_restante = multa.monto - pagado_previo
+
     if monto_decimal > saldo_restante:
         raise ValidationError("El pago excede el saldo pendiente de la multa.")
 
-    pago = Pago.objects.create(
-        multa=multa,
-        monto=monto_decimal,
-        metodo=metodo,
-        folio_recibo=folio_recibo,
-        fecha_pago=timezone.now(),
-        registrado_por=registrado_por_usuario,
-    )
+    try:
+        with transaction.atomic():
+            pago = Pago.objects.create(
+                multa=multa,
+                monto=monto_decimal,
+                metodo=metodo,
+                folio_recibo=folio_recibo,
+                fecha_pago=timezone.now(),
+                registrado_por=registrado_por_usuario,
+            )
+    except IntegrityError as exc:
+        if Pago.objects.filter(folio_recibo=folio_recibo).exists():
+            raise ValidationError(
+                "Este folio de recibo ya fue registrado."
+            ) from exc
+        raise
 
     if pagado_previo + monto_decimal >= multa.monto:
         multa.estado = Multa.Estado.PAGADA
@@ -139,6 +162,11 @@ def registrar_perdida_o_danio(prestamo, motivo, costo_reposicion, recibido_por_u
 
     prestamo, ejemplar = _bloquear_prestamo_y_ejemplar(prestamo)
 
+    if Multa.objects.filter(prestamo=prestamo, motivo=motivo).exists():
+        raise ValidationError(
+            "Ya existe una multa por este motivo para este préstamo."
+        )
+
     if motivo == Multa.Motivo.PERDIDA:
         if prestamo.estado not in _ESTADOS_EN_CURSO:
             raise ValidationError("Solo se puede registrar la pérdida de un préstamo activo o vencido.")
@@ -183,6 +211,8 @@ def saldo_de(multa):
 @transaction.atomic
 def condonar_multa(multa, justificacion, condonada_por_usuario):
     """CU-29: Condona una multa pendiente con justificación obligatoria."""
+    multa = Multa.objects.select_for_update().get(pk=multa.pk)
+
     if multa.estado != Multa.Estado.PENDIENTE:
         raise ValidationError("Solo se pueden condonar multas pendientes.")
 
