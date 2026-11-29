@@ -13,7 +13,7 @@ Cada préstamo o reserva se procesa en su propia transacción con select_for_upd
 en el orden préstamo → ejemplar → reserva, igual que los servicios de prestamos.
 """
 
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
 from django.core.management.base import BaseCommand
 from django.db import transaction
@@ -112,6 +112,7 @@ def expirar_reservas(ahora=None):
 def enviar_recordatorios(hoy=None, dias_aviso=1):
     """CU-36. Avisa de préstamos ACTIVOS que vencen entre hoy y hoy + dias_aviso; una vez al día por préstamo."""
     hoy = hoy or timezone.localdate()
+    inicio_del_dia = timezone.make_aware(datetime.combine(hoy, time.min))
     total = 0
     prestamos = Prestamo.objects.filter(
         estado=Prestamo.Estado.ACTIVO,
@@ -124,7 +125,9 @@ def enviar_recordatorios(hoy=None, dias_aviso=1):
             usuario=prestamo.usuario,
             tipo="VENCE_PRONTO",
             mensaje__contains=marca,
-            fecha__date=hoy,
+            # Rango del día en vez de fecha__date: no depende de las tablas de zonas horarias de MySQL.
+            fecha__gte=inicio_del_dia,
+            fecha__lt=inicio_del_dia + timedelta(days=1),
         ).exists()
         if ya_avisado:
             continue

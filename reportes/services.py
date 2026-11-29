@@ -1,3 +1,4 @@
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 from django.db.models import Count, DecimalField, F, Sum
@@ -7,16 +8,27 @@ from multas.models import Multa, Pago
 from prestamos.models import Prestamo
 
 
+def inicio_del_dia(fecha):
+    """00:00 hora de México del día `fecha`, como datetime con zona horaria."""
+    return timezone.make_aware(datetime.combine(fecha, time.min))
+
+
 def filtrar_periodo(consulta, campo, fecha_inicio=None, fecha_fin=None):
-    """Filtra fechas incluyendo ambos extremos del periodo."""
+    """Filtra fechas incluyendo ambos extremos del periodo.
+
+    Se compara contra rangos [inicio, fin + 1 día) en lugar de usar `__date`:
+    `__date` obliga a MySQL a convertir zonas horarias y, si el servidor no tiene
+    cargadas sus tablas de zonas horarias (MySQL en Windows), devuelve NULL y el
+    reporte sale vacío.
+    """
     if fecha_inicio:
         consulta = consulta.filter(
-            **{f"{campo}__date__gte": fecha_inicio}
+            **{f"{campo}__gte": inicio_del_dia(fecha_inicio)}
         )
 
     if fecha_fin:
         consulta = consulta.filter(
-            **{f"{campo}__date__lte": fecha_fin}
+            **{f"{campo}__lt": inicio_del_dia(fecha_fin + timedelta(days=1))}
         )
 
     return consulta

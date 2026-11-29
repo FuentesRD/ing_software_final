@@ -24,7 +24,6 @@ class PrestamoAdmin(admin.ModelAdmin):
     list_filter = ("estado",)
     search_fields = ("usuario__username", "usuario__first_name", "usuario__last_name")
     raw_id_fields = ("usuario", "ejemplar", "entregado_por", "recibido_por")
-    date_hierarchy = "fecha_solicitud"
 
     def has_delete_permission(self, request, obj=None):
         # RN-16: los préstamos nunca se borran.
